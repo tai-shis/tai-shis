@@ -1,4 +1,4 @@
-import { date, index, integer, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { date, index, integer, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "@/app/lib/db/schema";
 
 export const chatMessageRole = pgEnum("chat_message_role", ["user", "assistant"]);
@@ -25,6 +25,8 @@ export const chatMessages = pgTable(
     // Copied from the conversation so per-user queries skip the join.
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     role: chatMessageRole("role").notNull(),
+    // The browser's id for a visitor message, so a retried message is stored and counted once.
+    clientMessageId: text("client_message_id"),
     content: text("content").notNull(),
     // Set on assistant messages: the exact OpenRouter charge for the reply.
     costUsd: numeric("cost_usd", { precision: 12, scale: 8 }),
@@ -34,6 +36,7 @@ export const chatMessages = pgTable(
     index("chat_messages_conversation_id_idx").on(table.conversationId),
     index("chat_messages_user_id_created_at_idx").on(table.userId, table.createdAt),
     index("chat_messages_created_at_idx").on(table.createdAt),
+    uniqueIndex("chat_messages_conversation_id_client_message_id_idx").on(table.conversationId, table.clientMessageId),
   ],
 );
 

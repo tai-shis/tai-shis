@@ -7,6 +7,7 @@ import Panel from "@/app/components/panel";
 import ChatSignIn from "@/app/components/chat/chat-sign-in";
 import ChatView, { type ChatEntry } from "@/app/components/chat/chat-view";
 import { authClient, signInWithGithub } from "@/app/lib/auth-client";
+import { joinReplyTexts } from "@/app/lib/chat/reply-text";
 import type { ChatUIMessage } from "@/app/lib/chat/limits";
 
 const transport = new DefaultChatTransport<ChatUIMessage>({ api: "/api/chat" });
@@ -25,7 +26,7 @@ function describeError(error: Error | undefined): { message: string; canRetry: b
 }
 
 function toChatEntry(message: ChatUIMessage): ChatEntry {
-  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+  const text = joinReplyTexts(message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])));
   return { id: message.id, role: message.role === "user" ? "user" : "assistant", text };
 }
 

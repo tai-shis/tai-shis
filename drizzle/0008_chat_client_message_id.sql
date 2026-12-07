@@ -1,0 +1,2 @@
+ALTER TABLE "chat_messages" ADD COLUMN "client_message_id" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "chat_messages_conversation_id_client_message_id_idx" ON "chat_messages" USING btree ("conversation_id","client_message_id");

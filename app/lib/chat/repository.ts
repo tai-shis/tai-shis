@@ -36,6 +36,25 @@ export async function claimDailyMessage(userId: string, limit: number): Promise<
   return row ? limit - row.count : null;
 }
 
+/** How many of today's messages are left, without using one up. */
+export async function getRemainingToday(userId: string, limit: number): Promise<number> {
+  const day = getStartOfUtcDay().toISOString().slice(0, 10);
+  const [row] = await db
+    .select({ count: chatUsage.count })
+    .from(chatUsage)
+    .where(and(eq(chatUsage.userId, userId), eq(chatUsage.day, day)));
+  return Math.max(0, limit - (row?.count ?? 0));
+}
+
+/** Whether this visitor message was already stored, which means it's being retried. */
+export async function hasChatMessage(conversationId: string, clientMessageId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: chatMessages.id })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.conversationId, conversationId), eq(chatMessages.clientMessageId, clientMessageId)));
+  return Boolean(row);
+}
+
 export async function getSpendTodayUsd(): Promise<number> {
   const [row] = await db
     .select({ value: sum(chatMessages.costUsd) })
@@ -48,12 +67,16 @@ type NewChatMessage = {
   conversationId: string;
   userId: string;
   role: "user" | "assistant";
+  clientMessageId?: string;
   content: string;
   costUsd?: number;
 };
 
 export async function insertChatMessage(message: NewChatMessage): Promise<void> {
-  await db.insert(chatMessages).values({ ...message, costUsd: message.costUsd?.toString() });
+  await db
+    .insert(chatMessages)
+    .values({ ...message, costUsd: message.costUsd?.toString() })
+    .onConflictDoNothing();
 }
 
 const MAX_REPLY_PREVIEW_CHARS = 400;
@@ -74,8 +97,18 @@ function normalizeQuestion(question: string): string {
  * Repeats are merged and keep the newest reply. Most asked first, then newest first.
  */
 export async function listRecentVisitorQuestions(limit: number): Promise<VisitorQuestion[]> {
-  // The inner table is aliased, so chat_messages here means the outer question row.
-  const reply = sql<string | null>`(select a.content from chat_messages a where a.conversation_id = chat_messages.conversation_id and a.role = 'assistant' and a.created_at > chat_messages.created_at order by a.created_at limit 1)`;
+  // The inner tables are aliased, so chat_messages here means the outer question row. A reply only counts
+  // if it came before the visitor's next question, so a failed reply isn't filled in with a later answer.
+  const reply = sql<string | null>`(
+    select a.content from chat_messages a
+    where a.conversation_id = chat_messages.conversation_id and a.role = 'assistant' and a.created_at > chat_messages.created_at
+      and not exists (
+        select 1 from chat_messages b
+        where b.conversation_id = chat_messages.conversation_id and b.role = 'user'
+          and b.created_at > chat_messages.created_at and b.created_at < a.created_at
+      )
+    order by a.created_at limit 1
+  )`;
   const rows = await db
     .select({ question: chatMessages.content, reply })
     .from(chatMessages)
