@@ -111,7 +111,7 @@ export default function ChatView({
       )}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted">
-        <p>Chats are logged.</p>
+        <p>Chats are logged so I can improve my responses :D</p>
         {limitNote && <p>{limitNote}</p>}
         {messages.length > 0 && (
           <button type="button" onClick={onNewChat} disabled={isBusy} className={`${actionClass} ml-auto text-xs`}>
