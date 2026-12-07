@@ -27,17 +27,18 @@ function toTitle(text: string): string {
 }
 
 /** Creates the session, and the source its approved rows point at, on first use. */
-export async function ensureIngestionSession(sessionId: string, firstMessage: string): Promise<{ sourceId: string | null }> {
-  const [existing] = await db
-    .select({ sourceId: ingestionSessions.sourceId })
-    .from(ingestionSessions)
-    .where(eq(ingestionSessions.id, sessionId));
-  if (existing) return existing;
-
+/** Creates the session and its source on first use. Only the request that creates the session adds a source. */
+export async function ensureIngestionSession(sessionId: string, firstMessage: string): Promise<void> {
   const title = toTitle(firstMessage);
+  const [created] = await db
+    .insert(ingestionSessions)
+    .values({ id: sessionId, title })
+    .onConflictDoNothing()
+    .returning({ id: ingestionSessions.id });
+  if (!created) return;
+
   const [source] = await db.insert(sources).values({ kind: "chat", title }).returning({ id: sources.id });
-  await db.insert(ingestionSessions).values({ id: sessionId, title, sourceId: source.id }).onConflictDoNothing();
-  return { sourceId: source.id };
+  await db.update(ingestionSessions).set({ sourceId: source.id }).where(eq(ingestionSessions.id, sessionId));
 }
 
 export async function getSessionSourceId(sessionId: string | null): Promise<string | null> {

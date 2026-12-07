@@ -9,7 +9,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { auth } from "@/app/lib/auth";
-import { getStepsCostUsd } from "@/app/lib/ai/cost";
+import { createCostCounter } from "@/app/lib/ai/cost";
 import { INGESTION_PRICES, ingestionModel } from "@/app/lib/ai/models";
 import { describePdfForModel, pdfAttachmentSchema } from "@/app/lib/ingestion/pdf";
 import { buildIngestionInstructions } from "@/app/lib/ingestion/prompt";
@@ -20,7 +20,7 @@ import {
   getSessionChangeStatuses,
   saveIngestionMessage,
 } from "@/app/lib/ingestion/repository";
-import { createIngestionTools } from "@/app/lib/ingestion/tools";
+import { createIngestionTools, getActiveTools } from "@/app/lib/ingestion/tools";
 import {
   INGESTION_DAILY_SPEND_CAP_USD,
   MAX_INGESTION_MESSAGE_CHARS,
@@ -36,8 +36,9 @@ const MAX_MESSAGES = 200;
 const MAX_STEPS = 12;
 // Per step. A whole resume of proposals in one step ran past 4,000 and lost every one.
 const MAX_REPLY_TOKENS = 12_000;
-// streamText reports cost when it ends, which is normally before the reply message is complete.
-const COST_WAIT_MS = 5000;
+// The reply message can be complete before streamText has run its last step callback. After this long,
+// the message is saved with the cost of the steps counted so far.
+const FINISH_WAIT_MS = 5000;
 
 const requestSchema = z.object({
   id: z.uuid(),
@@ -105,8 +106,8 @@ function textResponse(status: number, message: string): Response {
 
 const badRequest = () => textResponse(400, "That message couldn't be sent. Start a new session and try again.");
 
-function waitForCost(cost: Promise<number>): Promise<number | undefined> {
-  return Promise.race([cost, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), COST_WAIT_MS))]);
+function waitAtMost(promise: Promise<unknown>, ms: number): Promise<unknown> {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
 
 export async function POST(request: Request) {
@@ -143,10 +144,7 @@ export async function POST(request: Request) {
   // A retried message was already recorded the first time.
   if (isNewMessage && pdfs[0]) await addPdfToSessionSource(sessionId, pdfs[0]);
 
-  let reportCost: (costUsd: number) => void = () => {};
-  const cost = new Promise<number>((resolve) => {
-    reportCost = resolve;
-  });
+  const cost = createCostCounter(INGESTION_PRICES);
 
   const result = streamText({
     model: ingestionModel,
@@ -158,12 +156,18 @@ export async function POST(request: Request) {
     }),
     tools,
     stopWhen: isStepCount(MAX_STEPS),
+    prepareStep: ({ steps }) => {
+      const activeTools = getActiveTools(steps);
+      return activeTools ? { activeTools } : undefined;
+    },
     maxOutputTokens: MAX_REPLY_TOKENS,
-    onEnd: ({ steps }) => reportCost(getStepsCostUsd(steps, INGESTION_PRICES)),
+    // [stop] ends the reply here too, so no proposals arrive after the chat unlocks.
+    abortSignal: request.signal,
+    onStepEnd: cost.add,
   });
 
-  // Runs the reply to the end even if the page closes, so proposals and cost are always recorded.
-  after(Promise.resolve(result.consumeStream()));
+  const finished = Promise.resolve(result.consumeStream());
+  after(finished);
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
@@ -171,7 +175,8 @@ export async function POST(request: Request) {
       originalMessages: validated.data,
       generateMessageId: () => crypto.randomUUID(),
       onEnd: async ({ responseMessage }) => {
-        await saveIngestionMessage({ sessionId, message: responseMessage, costUsd: await waitForCost(cost) });
+        await waitAtMost(finished, FINISH_WAIT_MS);
+        await saveIngestionMessage({ sessionId, message: responseMessage, costUsd: cost.totalUsd });
       },
       onError: (error) => {
         console.error("Ingestion chat failed", error);

@@ -8,7 +8,18 @@ function getCallCostUsd(usage: LanguageModelUsage, prices: TokenPrices): number 
   return (usage.inputTokens ?? 0) * prices.input + (usage.outputTokens ?? 0) * prices.output;
 }
 
-/** Total cost of a multi-step generation: each step is its own model call. */
-export function getStepsCostUsd(steps: ReadonlyArray<{ usage: LanguageModelUsage }>, prices: TokenPrices): number {
-  return steps.reduce((total, step) => total + getCallCostUsd(step.usage, prices), 0);
+/**
+ * Adds up a multi-step generation's cost as each step (one model call) ends, so steps that
+ * finished still count when a later step fails or the reply is stopped.
+ */
+export function createCostCounter(prices: TokenPrices) {
+  let totalUsd = 0;
+  return {
+    add: (step: { usage: LanguageModelUsage }) => {
+      totalUsd += getCallCostUsd(step.usage, prices);
+    },
+    get totalUsd() {
+      return totalUsd;
+    },
+  };
 }

@@ -35,7 +35,12 @@ export default function Nav({ labels, index, dragPosition, onNavigate, swipeRef 
   }, [labels.length, onNavigate]);
 
   return (
-    <Panel name="nav" heading={false} className="flex items-center gap-0 z-10 order-last sm:order-none">
+    <Panel
+      name="nav"
+      tag={<div className="hidden sm:block"><AuthDialog /></div>}
+      heading={false}
+      className="flex items-center gap-0 z-10 order-last sm:order-none"
+    >
       <MobileNav
         labels={labels}
         position={dragPosition ?? index}
@@ -57,9 +62,6 @@ export default function Nav({ labels, index, dragPosition, onNavigate, swipeRef 
           </button>
         ))}
       </nav>
-      <div className="ml-auto hidden sm:block">
-        <AuthDialog />
-      </div>
     </Panel>
   );
 }

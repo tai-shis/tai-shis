@@ -10,15 +10,18 @@ import {
 } from "ai";
 import { z } from "zod";
 import { auth } from "@/app/lib/auth";
-import { getStepsCostUsd } from "@/app/lib/ai/cost";
+import { createCostCounter } from "@/app/lib/ai/cost";
 import { PUBLIC_CHAT_PRICES, publicChatModel } from "@/app/lib/ai/models";
 import { buildChatInstructions } from "@/app/lib/chat/prompt";
 import {
   claimConversation,
   claimDailyMessage,
+  getRemainingToday,
   getSpendTodayUsd,
+  hasChatMessage,
   insertChatMessage,
 } from "@/app/lib/chat/repository";
+import { joinReplyTexts } from "@/app/lib/chat/reply-text";
 import {
   DAILY_MESSAGE_LIMIT,
   DAILY_SPEND_CAP_USD,
@@ -57,6 +60,7 @@ const requestSchema = z.object({
   messages: z
     .array(
       z.looseObject({
+        id: z.string().min(1).max(100),
         role: z.enum(["user", "assistant"]),
         parts: z.array(z.looseObject({ type: z.string(), text: z.unknown().optional() })),
       }),
@@ -137,13 +141,25 @@ export async function POST(request: Request) {
   if ((await getSpendTodayUsd()) >= DAILY_SPEND_CAP_USD) {
     return textResponse(503, "The chat is taking a break for today. Try again tomorrow.");
   }
-  const remainingToday = isAdmin ? null : await claimDailyMessage(userId, DAILY_MESSAGE_LIMIT);
-  if (!isAdmin && remainingToday === null) {
-    return textResponse(429, `You've used today's ${DAILY_MESSAGE_LIMIT} messages. Come back tomorrow.`);
+  const question = messages.at(-1)!;
+  // A retry after a failed reply resends the same message, which was already stored and counted.
+  const isRetry = await hasChatMessage(conversationId, question.id);
+  let remainingToday: number | null = null;
+  if (!isAdmin) {
+    remainingToday = isRetry
+      ? await getRemainingToday(userId, DAILY_MESSAGE_LIMIT)
+      : await claimDailyMessage(userId, DAILY_MESSAGE_LIMIT);
+    if (remainingToday === null) {
+      return textResponse(429, `You've used today's ${DAILY_MESSAGE_LIMIT} messages. Come back tomorrow.`);
+    }
   }
 
-  await insertChatMessage({ conversationId, userId, role: "user", content: getText(messages.at(-1)!) });
+  if (!isRetry) {
+    await insertChatMessage({ conversationId, userId, role: "user", clientMessageId: question.id, content: getText(question) });
+  }
   const metadata: ChatMessageMetadata = { remainingToday };
+  const cost = createCostCounter(PUBLIC_CHAT_PRICES);
+  const stepTexts: string[] = [];
 
   const result = streamText({
     model: publicChatModel,
@@ -151,15 +167,24 @@ export async function POST(request: Request) {
     messages: await convertToModelMessages(validated.data, { tools, ignoreIncompleteToolCalls: true }),
     tools,
     stopWhen: isStepCount(MAX_STEPS),
+    // The last step can't search, so the visitor always gets an answer.
+    prepareStep: ({ stepNumber }) => (stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" } : undefined),
     maxOutputTokens: MAX_REPLY_TOKENS,
-    onEnd: async ({ text, steps }) => {
-      const costUsd = getStepsCostUsd(steps, PUBLIC_CHAT_PRICES);
-      await insertChatMessage({ conversationId, userId, role: "assistant", content: text, costUsd });
+    onStepEnd: (step) => {
+      cost.add(step);
+      stepTexts.push(step.text);
     },
   });
 
-  // Runs the reply to the end even if the visitor leaves, so its cost is always recorded.
-  after(Promise.resolve(result.consumeStream()));
+  // Runs the reply to the end even if the visitor leaves. Steps that finished are saved and
+  // counted toward the spend cap even when a later step fails.
+  after(async () => {
+    try {
+      await result.consumeStream();
+    } finally {
+      await insertChatMessage({ conversationId, userId, role: "assistant", content: joinReplyTexts(stepTexts), costUsd: cost.totalUsd });
+    }
+  });
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({

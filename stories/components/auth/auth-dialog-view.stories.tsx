@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import AuthDialogView from "@/app/components/auth/auth-dialog-view";
+import Panel from "@/app/components/panel";
 import ApiKeys from "@/app/components/auth/admin/api-keys";
 import UsersList from "@/app/components/auth/admin/users-list";
 import { apiKeys, manyAdminUsers } from "./admin/fixtures";
@@ -40,6 +41,28 @@ export const SignedOut: Story = {
     await expect(dialog).toHaveAccessibleName("Log in");
     await userEvent.click(within(dialog).getByRole("button", { name: /sign in with github/ }));
     await expect(args.onSignIn).toHaveBeenCalledOnce();
+  },
+};
+
+export const InPanelTag: Story = {
+  decorators: [
+    (Story) => (
+      <div className="max-w-3xl p-6">
+        <Panel name="nav" tag={<Story />} heading={false}>
+          <p className="px-2 py-2 text-sm text-muted">[1] home</p>
+        </Panel>
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole("button", { name: "[login]" });
+    await userEvent.tab();
+    await expect(trigger).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog");
+    await expect(dialog).toHaveAccessibleName("Log in");
+    await userEvent.keyboard("{Escape}");
+    await expect(trigger).toHaveFocus();
   },
 };
 

@@ -22,7 +22,7 @@ function isPdf(bytes: Uint8Array): boolean {
 }
 
 function toFilename(name: string): string {
-  const base = name.split(/[\/]/).pop()?.trim() || "document.pdf";
+  const base = name.split(/[\\/]/).pop()?.trim() || "document.pdf";
   return base.slice(0, MAX_FILENAME_CHARS);
 }
 
