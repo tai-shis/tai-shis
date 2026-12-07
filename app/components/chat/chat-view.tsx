@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Panel from "@/app/components/panel";
 import { actionClass } from "@/app/components/auth/action-class";
 import ChatInput from "@/app/components/chat/chat-input";
+import ThinkingDots from "@/app/components/thinking-dots";
 import { DAILY_MESSAGE_LIMIT, MAX_MESSAGE_CHARS, MAX_TURNS } from "@/app/lib/chat/limits";
 
 export type ChatEntry = { id: string; role: "user" | "assistant"; text: string };
@@ -85,7 +86,7 @@ export default function ChatView({
             .filter((message) => message.text !== "")
             .map((message) => <ChatMessage key={message.id} role={message.role} text={message.text} />)
         )}
-        {isWaitingForText && <ChatMessage role="assistant" text="..." />}
+        {isWaitingForText && <ChatMessage role="assistant" text={<ThinkingDots />} />}
       </div>
 
       {error && (
@@ -123,7 +124,7 @@ export default function ChatView({
   );
 }
 
-function ChatMessage({ role, text }: { role: ChatEntry["role"]; text: string }) {
+function ChatMessage({ role, text }: { role: ChatEntry["role"]; text: ReactNode }) {
   const isUser = role === "user";
   return (
     <p className="whitespace-pre-wrap break-words">

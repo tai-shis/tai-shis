@@ -80,7 +80,7 @@ export const Waiting: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("log")).toHaveAttribute("aria-busy", "true");
-    await expect(canvas.getByText("...")).toBeInTheDocument();
+    await expect(canvas.getByText("thinking")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "[new chat]" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "[What are you working on right now?]" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "[stop]" }));

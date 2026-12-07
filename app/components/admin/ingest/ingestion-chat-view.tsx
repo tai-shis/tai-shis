@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Panel from "@/app/components/panel";
 import { actionClass } from "@/app/components/auth/action-class";
 import ChatInput from "@/app/components/chat/chat-input";
+import ThinkingDots from "@/app/components/thinking-dots";
 import type { ChatStatus } from "@/app/components/chat/chat-view";
 import {
   MAX_INGESTION_MESSAGE_CHARS,
@@ -111,7 +112,7 @@ export default function IngestionChatView({
             reviewById={reviewById}
           />
         ))}
-        {isWaiting && <p className="text-muted">ai › ...</p>}
+        {isWaiting && <p className="text-muted">ai › <ThinkingDots /></p>}
       </div>
 
       {error && (
