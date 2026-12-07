@@ -30,7 +30,7 @@ export default function AuthDialogView({ account, isPending, onSignIn, onSignOut
     <Dialog.Root>
       <Dialog.Trigger
         aria-busy={isPending || undefined}
-        className="px-4 py-2 text-sm text-muted hover:text-accent transition-colors cursor-pointer max-w-48 truncate"
+        className="px-1.5 text-sm hover:text-accent focus-visible:text-accent transition-colors cursor-pointer max-w-48 truncate"
       >
         [{triggerLabel(account, isPending)}]
       </Dialog.Trigger>

@@ -44,12 +44,10 @@ export default function Footer({ sections, start = <span className="p-2">© 2026
             <span className="hidden sm:inline">footer</span>
           </>
         }
+        tag={<div className="sm:hidden"><AuthDialog /></div>}
         heading={false} className="flex items-center px-4 py-2 text-sm text-muted relative z-10">
         {start}
         {center && <div className="absolute left-1/2 -translate-x-1/2 hidden sm:block">{center}</div>}
-        <div className="ml-auto sm:hidden">
-          <AuthDialog />
-        </div>
         <a href={commitURL} target="_blank" rel="noopener noreferrer" className="hover:text-sunset transition-colors p-2 hidden sm:flex flex-row items-center justify-center gap-1 ml-auto">
           <GitPullRequest size={16}/> {shortCommit ?? "—"}
         </a>
