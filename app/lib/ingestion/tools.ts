@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { listRecentVisitorQuestions } from "@/app/lib/chat/repository";
 import { insertPendingChange, listPendingChanges } from "@/app/lib/ingestion/repository";
 import type { ProposalResult } from "@/app/lib/ingestion/types";
 import { getProfileRow, listProfileRows } from "@/app/lib/profile/repository";
@@ -11,6 +12,8 @@ import {
   type ProfileTableKey,
 } from "@/app/lib/profile/tables";
 import { parseProfileInput } from "@/app/lib/profile/validation";
+
+const VISITOR_QUESTION_LIMIT = 100;
 
 const tableSchema = z.enum(PROFILE_TABLE_KEYS).describe("The profile table.");
 const valuesSchema = z
@@ -60,6 +63,16 @@ export function createIngestionTools(sessionId: string) {
             .filter((change) => change.table === table)
             .map((change) => ({ action: change.action, values: dropEmpty(change.values), reason: change.reason })),
         };
+      },
+    }),
+
+    list_visitor_questions: tool({
+      description:
+        "List the questions visitors recently asked the public chat, each with the chat's reply (cut short) and how many times it was asked, most asked first. Tai's own questions are left out.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const questions = await listRecentVisitorQuestions(VISITOR_QUESTION_LIMIT);
+        return questions.length > 0 ? questions : "No visitor questions yet.";
       },
     }),
 

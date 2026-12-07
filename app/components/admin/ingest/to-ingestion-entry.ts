@@ -32,6 +32,8 @@ function describeStep(toolName: string, input: ToolInput, isDone: boolean): stri
   switch (toolName) {
     case "list_profile":
       return `${isDone ? "read" : "reading"} ${config?.label ?? "profile"}`;
+    case "list_visitor_questions":
+      return `${isDone ? "read" : "reading"} visitor questions`;
     case "propose_create": {
       const title = config ? config.describeRow({ ...getEmptyFormValues(config.fields), ...values }) : "";
       return `${isDone ? "proposed" : "proposing"} add ${item}${title.trim() ? `: ${title}` : ""}`;
